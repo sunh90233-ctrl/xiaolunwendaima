@@ -135,6 +135,10 @@ for b3 = 1:tt1
 end
 result3 = [ic3;a3;qeta3];
 result = [result1 , result2 ,result3];
+ic = result(1,:);
+a = result(2,:);
+qeta = result(3,:);
+[ic_hang,v] = size(result);
 if abs(alphad*100-round(alphad*100)) < 1e-9
     angle_tag = sprintf('%d',round(alphad*100));
 else
@@ -146,10 +150,7 @@ fault_file = fullfile( ...
     [fault_var_name,'.mat']);
 fault_data = load(fault_file);  
 result_fault = fault_data.(fault_var_name);
-ic = result(1,:);
-a = result(2,:);
-qeta = result(3,:);
-[ic_hang,v] = size(result);
+
 cilian_1 = 0;
 cilian_A = 0;
 cilian_X = 0;
@@ -293,15 +294,21 @@ for ci = 1:uu  %%多步
 
     %%%下面进行永磁体的解
     for cj = 1:2*p / ct
+        %if cj == 1
+            %result_current = result_fault;
+        %else
+            %result_current = result;
+        %end
+        %ic    = result_current(1,:);
+        %a     = result_current(2,:);
+        %qeta  = result_current(3,:);
+        %[~,v] = size(result_current);      
         if cj == 1
-            result_current = result_fault;
-        else
-            result_current = result;
+            ic = zeros(1,v);
+
+        else    
+            ic = result(1,:);
         end
-        ic    = result_current(1,:);
-        a     = result_current(2,:);
-        qeta  = result_current(3,:);
-        [~,v] = size(result_current);      
         for ck = 1:v
             %y3,y4求解          
             Xn1 = zeros(1,c*m/ct);
