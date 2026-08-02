@@ -1,0 +1,153 @@
+clear;
+clc;
+close all;
+
+%% =========================
+% 1) 基本参数
+% ==========================
+p = 4;              % 极对数
+alpha_pole = 0.95;  % 极弧系数
+
+% 修正量：1.125°
+delta_alpha_deg = (1 - alpha_pole) * 180 / (2*p);
+delta_alpha_rad = deg2rad(delta_alpha_deg);
+
+%% =========================
+% 2) 定义理论曲线 T(alpha_d0)
+% ==========================
+% 实际失磁角：alpha_d0
+% 理论公式代入角：alpha_d = alpha_d0 + delta_alpha
+
+Sfun = @(p,n,alpha_d) ...
+    p .* ( cos(p.*alpha_d) .* cos(n.*alpha_d - n*pi/(2*p)) ...
+    - cos(n*pi/(2*p)) ) ...
+    + n .* sin(p.*alpha_d) .* sin(n.*alpha_d - n*pi/(2*p));
+
+Tfun = @(alpha_d0_deg) ...
+    7 .* Sfun(4,1,deg2rad(alpha_d0_deg) + delta_alpha_rad) ./ ...
+    (15 .* Sfun(4,3,deg2rad(alpha_d0_deg) + delta_alpha_rad));
+
+%% =========================
+% 3) 理论反函数曲线 alpha_d0(T)
+% ==========================
+alpha_curve_deg = linspace(0, 21.375, 1000);
+T_curve = Tfun(alpha_curve_deg);
+
+%% =========================
+% 4) 仅保留4个角度的数据
+% ==========================
+alpha_pts_deg = [4.50, 9.00, 13.50, 21.375];
+
+% MMF-permeance method (SDM)
+T_mmf = [ ...
+    1.68308542, ...
+    1.43162582, ...
+    1.28298456, ...
+    1.12663514];
+
+% FEM
+T_fem = [ ...
+    1.66219787, ...
+    1.41902475, ...
+    1.26696653, ...
+    1.12737470];
+
+%% =========================
+% 5) 绘图
+% ==========================
+fig = figure;
+set(fig, 'Units', 'centimeters', 'Position', [3, 3, 9.2, 7.0]);
+
+ax = axes(fig);
+hold(ax, 'on');
+
+% 理论曲线
+plot(T_curve, alpha_curve_deg, ...
+    'b-', ...
+    'LineWidth', 1.8, ...
+    'DisplayName', '\alpha_{d0}(T) curve');
+
+% MMF-permeance method
+plot(T_mmf, alpha_pts_deg, ...
+    '^', ...
+    'Color', 'b', ...
+    'MarkerSize', 9.5, ...
+    'LineWidth', 1.6, ...
+    'MarkerFaceColor', 'none', ...
+    'DisplayName', 'MMF-permeance method');
+
+% FEM
+plot(T_fem, alpha_pts_deg, ...
+    'o', ...
+    'Color', 'r', ...
+    'MarkerSize', 8.8, ...
+    'LineWidth', 1.6, ...
+    'MarkerFaceColor', 'none', ...
+    'DisplayName', 'FEM');
+
+%% =========================
+% 6) 给蓝色三角点添加角度标注
+% ==========================
+for k = 1:length(alpha_pts_deg)
+    
+    if abs(alpha_pts_deg(k) - 21.375) < 1e-8
+        txt = '21.375^\circ';
+    else
+        txt = sprintf('%.2f^\\circ', alpha_pts_deg(k));
+    end
+    
+    % 根据点的位置稍微调一下文字偏移
+    if k == 1
+        dx = 0.015; dy = 0.25;
+    elseif k == 2
+        dx = 0.015; dy = 0.20;
+    elseif k == 3
+        dx = 0.015; dy = 0.15;
+    else
+        dx = 0.015; dy = -0.30;
+    end
+    
+    text(T_mmf(k) + dx, alpha_pts_deg(k) + dy, txt, ...
+        'FontName', 'Times New Roman', ...
+        'FontSize', 9, ...
+        'Color', 'k');
+end
+
+%% =========================
+% 7) 坐标轴设置
+% ==========================
+xlabel('$T$', ...
+    'Interpreter', 'latex', ...
+    'FontName', 'Times New Roman', ...
+    'FontSize', 11);
+
+ylabel('$\alpha_{d0}(T)\ (^\circ)$', ...
+    'Interpreter', 'latex', ...
+    'FontName', 'Times New Roman', ...
+    'FontSize', 11);
+
+set(ax, ...
+    'FontName', 'Times New Roman', ...
+    'FontSize', 10, ...
+    'LineWidth', 1.0, ...
+    'Box', 'on', ...
+    'XMinorTick', 'on', ...
+    'YMinorTick', 'on');
+
+xlim([1.0, 2.5]);
+ylim([-5, 25]);
+
+xticks(1.0:0.5:2.5);
+yticks(-5:5:25);
+
+grid on;
+
+%% =========================
+% 8) 图例
+% ==========================
+lgd = legend('Location', 'northeast');
+set(lgd, ...
+    'FontName', 'Times New Roman', ...
+    'FontSize', 9, ...
+    'Box', 'on');
+
