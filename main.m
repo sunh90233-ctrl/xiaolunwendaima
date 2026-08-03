@@ -99,8 +99,6 @@ for b1 = o1:-n1:0+n1
 end
 result1 = [ic1;a1;qeta1]; %%永磁体下圆弧的等效面电流求解完成
 
-
-
 %%永磁体上圆弧计算，只计算半个圆弧
 ic2 = [];
 a2 = [];
@@ -462,3 +460,5 @@ set(gca,'FontName','Times New Roman','FontSize',10);
 xlim([time_probe(1),time_probe(end)]);
 box on;
 grid on;
+
+
