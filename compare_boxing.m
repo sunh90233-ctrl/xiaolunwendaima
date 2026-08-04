@@ -1,7 +1,7 @@
 clc,clear,close all;
 
 
-alphad = 13.5;
+alphad = 18.00;
 
 if abs(alphad - 21.375) < 1e-5
     string1 = sprintf('%d',2250);
@@ -28,13 +28,13 @@ csvfile2 = fullfile(...
 
 fem_data = readmatrix(csvfile1);
 time_fem = fem_data(:,1);
-volate_fem = fem_data(:,2);
+volate_fem = -fem_data(:,2);
 
 sdm_data = readmatrix(csvfile2);
 time_sdm = sdm_data(:,1);
 
 
-volate_sdm = sdm_data(:,3);
+volate_sdm = -sdm_data(:,3);
 
 
 femVoltageScale = detect_fem_voltage_scale(csvfile1);

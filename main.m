@@ -292,16 +292,16 @@ for ci = 1:uu  %%多步
 
     %%%下面进行永磁体的解
     for cj = 1:2*p / ct
-        %if cj == 1
-            %result_current = result_fault;
-        %else
-            %result_current = result;
-        %end
-        %ic    = result_current(1,:);
-        %a     = result_current(2,:);
-        %qeta  = result_current(3,:);
-        %[~,v] = size(result_current);      
-        if cj == 1
+        % if cj == 1
+        %     result_current = result_fault;
+        % else
+        %     result_current = result;
+        % end
+        % ic    = result_current(1,:);
+        % a     = result_current(2,:);
+        % qeta  = result_current(3,:);
+        % [~,v] = size(result_current);      
+        if cj == 2
             ic = zeros(1,v);
 
         else    

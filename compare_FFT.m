@@ -1,6 +1,6 @@
 clc,clear,close all;
 
-alphad =13.5;
+alphad =18.00;
 
 exportSvgFlag = true;
 
