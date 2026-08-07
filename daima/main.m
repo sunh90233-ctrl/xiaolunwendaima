@@ -52,16 +52,16 @@ S=(bsa/2)*(Rsb^2-Rs^2);%槽内面积，扇形面积求解(扇形面积公式1/2*
 c_EMF=L*N2/S;%反电势系数
 %%%%%%%%%%%%%%%通过参数的选择来确定是周期边界条件还是半周期边界条件%%%%%%%%%%%%%%%
 period=0;
-alphad = 9.00;
+alphad = 13.5;
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%再引入周期性边界条件和半周期性边界条件的参数%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 if period == 1
     c = p;
     ct = p;
     k_factor = 1;
 elseif period == 0
-   c=1;
-   ct=1;
-   k_factor=1;
+    c=1;
+    ct=1;
+    k_factor=1;
 elseif period == 0.5
     c = p;
     ct = 2*p;
@@ -99,6 +99,8 @@ for b1 = o1:-n1:0+n1
 end
 result1 = [ic1;a1;qeta1]; %%永磁体下圆弧的等效面电流求解完成
 
+
+
 %%永磁体上圆弧计算，只计算半个圆弧
 ic2 = [];
 a2 = [];
@@ -133,10 +135,6 @@ for b3 = 1:tt1
 end
 result3 = [ic3;a3;qeta3];
 result = [result1 , result2 ,result3];
-ic = result(1,:);
-a = result(2,:);
-qeta = result(3,:);
-[ic_hang,v] = size(result);
 if abs(alphad*100-round(alphad*100)) < 1e-9
     angle_tag = sprintf('%d',round(alphad*100));
 else
@@ -146,9 +144,12 @@ fault_var_name = ['resultad',angle_tag];
 fault_file = fullfile( ...
     'resultad_output', ...
     [fault_var_name,'.mat']);
-fault_data = load(fault_file);  
+fault_data = load(fault_file);
 result_fault = fault_data.(fault_var_name);
-
+ic = result(1,:);
+a = result(2,:);
+qeta = result(3,:);
+[ic_hang,v] = size(result);
 cilian_1 = 0;
 cilian_A = 0;
 cilian_X = 0;
@@ -164,7 +165,7 @@ Bzr_matrix = zeros(uu,theta_point);
 Btr_matrix = zeros(uu,theta_point);
 sumci = zeros(uu,1);
 % A相在48槽8极下的空间分布槽号与对应的磁场正负极性（提前在循环外定义好）
-A_slots = [10, 16, 22, 28, 34, 40, 46, 4]; 
+A_slots = [10, 16, 22, 28, 34, 40, 46, 4];
 A_signs = [1, -1,  1, -1,  1, -1,  1, -1];
 
 %预计算矩阵(由于fmi、gmi、fnmi、gnmi只与谐波次数和槽数有关，和转子位置以及永磁体分块无关，故可以在进入主循环前先计算出来)
@@ -200,7 +201,7 @@ for cf=1:n
 end
 %kh1的行数是1，列数是n
 kh2 = diag(repmat(Kh1,1,Ns/ct));  %%%出来的是nNs/ct*nNs/ct的矩阵
-k13 = -ct * (fnmi * kh2)/pi;     
+k13 = -ct * (fnmi * kh2)/pi;
 k23 = -ct * (gnmi * kh2)/pi;      %%出来的是c*m/ct*nNs/ct
 %%%k31和k32(nNs/ct*cm/ct)
 kh3 = zeros(c*m/ct);
@@ -213,183 +214,211 @@ k41 = -((kh3 * fmi) * (1/bsa))';
 k42 = -((kh3 * gmi) * (1/bsa))';
 % 一次性拼接好总矩阵 K
 K = [eye(c*m/ct),     zeros(c*m/ct),   k13,        zeros(c*m/ct,Ns/ct);
-     zeros(c*m/ct),   eye(c*m/ct),     k23,        zeros(c*m/ct,Ns/ct);
-     k31,        k32,        eye(n*Ns/ct),  zeros(n*Ns/ct,Ns/ct);
-     k41,        k42,        zeros(Ns/ct,n*Ns/ct), eye(Ns/ct)];
+    zeros(c*m/ct),   eye(c*m/ct),     k23,        zeros(c*m/ct,Ns/ct);
+    k31,        k32,        eye(n*Ns/ct),  zeros(n*Ns/ct,Ns/ct);
+    k41,        k42,        zeros(Ns/ct,n*Ns/ct), eye(Ns/ct)];
 %可对K矩阵进行LU分解，即讲K矩阵变换为一个下三角矩阵(L)和一个上三角矩阵(U)相乘，这样可大幅度的减少计算
 [lower,upper] = lu(K);
 
-
-
+kkk = [2,3,6,7];
+kk1 = numel(kkk);
 %开始循环求解
-for ci = 1:uu  %%多步
-%for ci = 1   %%单步
-    fprintf("-------------------------转子目前转到%.4f角度了-------------------------\n",deta1(ci) *180/pi);
-    theta_0 = (67.5) * pi / 180;
-    %theta_0 = (0) * pi /180;
-    deta = deta1(ci)+theta_0;
-    cilian_AA = 0;
-    Bzr_step = zeros(1, theta_point);
-    Btr_step = zeros(1, theta_point);
-    Bzr_slot = zeros(1, theta_point);
-    Btr_slot = zeros(1, theta_point);
-    An2i_slot_total = zeros(n*Ns/ct,1);
-    B02i_slot_total = zeros(Ns/ct,1);
-    An2i_PM_total = zeros(n*Ns/ct,1);
-    B02i_PM_total = zeros(Ns/ct,1);
-    %求槽内电流密度Ji
-    Ca = im * N1;           
-    theta_e = deta * p;     
-    gamma = theta_e + pi/2; 
-    
-    i1N = Ca * cos(gamma);
-    i2N = Ca * cos(gamma - 30*pi/180);
-    i3N = Ca * cos(gamma - 120*pi/180);
-    i4N = Ca * cos(gamma - 150*pi/180);
-    i5N = Ca * cos(gamma - 240*pi/180);
-    i6N = Ca * cos(gamma - 270*pi/180);
-            
-    i1P=-i1N;%电流流出纸面的，为负
-    i2P=-i2N;
-    i3P=-i3N;
-    i4P=-i4N;
-    i5P=-i5N;
-    i6P=-i6N;
-   
-    %求电流密度Ji
-    j1 = [i6N;i5N;i2P;i1P;i4N;i3N];%这里调绕组的位置，让绕组的放置位置与有限元对应，第6相放在第一个槽，这刚好与有限元结果对应
-    j2 = -j1;
-    if period == 1
-        Ji = [j1;j2]/S;
-    elseif period == 0
-        Ji = [j1;j2;j1;j2;j1;j2;j1;j2]/S;
-    elseif period == 0.5
-        Ji = j1/S;
-    end
-    
-    %Ji=[j1;j2;j1;j2;j1;j2;j1;j2]/S;%48个槽，为Ns*1矩阵，电流相应位置这一极下为正，下一极下则反
-    %首先求解Y1，Y2
-    %系数求解
-    ky1 = ct * u0 * (Rsb^2/Rs-Rs) / (2*pi);
-    %y1,y2求解
-    Y1_slot = (ky1 * fmi * Ji);
-    Y2_slot = (ky1 * gmi * Ji);
-    %%%因为电枢反应只有一次，故需要先求解
-    Y_slot = [Y1_slot;Y2_slot;zeros(n*Ns/ct,1);zeros(Ns/ct,1)];
-    X_slot = upper \ (lower \ Y_slot);
-    Am_slot = X_slot(1:c*m/ct);
-    Cm_slot = X_slot(c*m/ct+1:2*c*m/ct);
-    An2i_slot_cycle = X_slot(2*c*m/ct+1:2*c*m/ct+n*Ns/ct);
-    B02i_slot_cycle = X_slot(2*c*m/ct+n*Ns/ct+1:end);
-    theta2 = -pi/8:0.001:2*pi-pi/8;
-    Bzr_slot = Bzr_slot+Brg_cycle(Am_slot,Cm_slot,theta2,c*m/ct,0,1,1,1,0,ct,k_factor);%%因为只算定子产生的，与永磁体无关，故直接让面电流为0，其他的随便传就行
-    Btr_slot = Btr_slot+Bog_cycle(Am_slot,Cm_slot,theta2,c*m/ct,0,1,1,1,0,ct,k_factor);
 
-    An2i_PM_cycle = zeros(n*Ns/ct,1);
-    B02i_PM_cycle = zeros(Ns/ct,1);
-    Bzr_PM = zeros(1,theta_point);
-    Btr_PM = zeros(1,theta_point);
-
-    %%%下面进行永磁体的解
-    for cj = 1:2*p / ct
-        % if cj == 1
-        %     result_current = result_fault;
-        % else
-        %     result_current = result;
-        % end
-        % ic    = result_current(1,:);
-        % a     = result_current(2,:);
-        % qeta  = result_current(3,:);
-        % [~,v] = size(result_current);      
-        if cj == 2
-            ic = zeros(1,v);
-
-        else    
-            ic = result(1,:);
+for sj = 1:kk1
+    xx = kkk(sj);
+    for ci = 1:uu  %%多步
+        %for ci = 1   %%单步
+        fprintf("-------------------------转子目前转到%.4f角度了-------------------------\n",deta1(ci) *180/pi);
+        theta_0 = (67.5) * pi / 180;
+        %theta_0 = (0) * pi /180;
+        deta = deta1(ci)+theta_0;
+        cilian_AA = 0;
+        Bzr_step = zeros(1, theta_point);
+        Btr_step = zeros(1, theta_point);
+        Bzr_slot = zeros(1, theta_point);
+        Btr_slot = zeros(1, theta_point);
+        An2i_slot_total = zeros(n*Ns/ct,1);
+        B02i_slot_total = zeros(Ns/ct,1);
+        An2i_PM_total = zeros(n*Ns/ct,1);
+        B02i_PM_total = zeros(Ns/ct,1);
+        %求槽内电流密度Ji
+        Ca = im * N1;
+        theta_e = deta * p;
+        gamma = theta_e + pi/2;
+        
+        i1N = Ca * cos(gamma);
+        i2N = Ca * cos(gamma - 30*pi/180);
+        i3N = Ca * cos(gamma - 120*pi/180);
+        i4N = Ca * cos(gamma - 150*pi/180);
+        i5N = Ca * cos(gamma - 240*pi/180);
+        i6N = Ca * cos(gamma - 270*pi/180);
+        
+        i1P=-i1N;%电流流出纸面的，为负
+        i2P=-i2N;
+        i3P=-i3N;
+        i4P=-i4N;
+        i5P=-i5N;
+        i6P=-i6N;
+        
+        %求电流密度Ji
+        j1 = [i6N;i5N;i2P;i1P;i4N;i3N];%这里调绕组的位置，让绕组的放置位置与有限元对应，第6相放在第一个槽，这刚好与有限元结果对应
+        j2 = -j1;
+        if period == 1
+            Ji = [j1;j2]/S;
+        elseif period == 0
+            Ji = [j1;j2;j1;j2;j1;j2;j1;j2]/S;
+        elseif period == 0.5
+            Ji = j1/S;
         end
-        for ck = 1:v
-            %y3,y4求解          
-            Xn1 = zeros(1,c*m/ct);
-            Xn2 = zeros(1,c*m/ct);
-            for cs = 1:step_period:max_idx
-                k = cs*ct*k_factor;
-                Xn1(1,cs) = Xn_cycle(Rs,cs,ic(ck),a(ck),cj,ct*k_factor,k_factor)*sin(k*(qeta(ck)+(cj-1)*(pi/p)))*cos(k*deta);
-                Xn2(1,cs) = Xn_cycle(Rs,cs,ic(ck),a(ck),cj,ct*k_factor,k_factor)*sin(k*(qeta(ck)+(cj-1)*(pi/p)))*sin(k*deta);
+        
+        %Ji=[j1;j2;j1;j2;j1;j2;j1;j2]/S;%48个槽，为Ns*1矩阵，电流相应位置这一极下为正，下一极下则反
+        %首先求解Y1，Y2
+        %系数求解
+        ky1 = ct * u0 * (Rsb^2/Rs-Rs) / (2*pi);
+        %y1,y2求解
+        Y1_slot = (ky1 * fmi * Ji);
+        Y2_slot = (ky1 * gmi * Ji);
+        %%%因为电枢反应只有一次，故需要先求解
+        Y_slot = [Y1_slot;Y2_slot;zeros(n*Ns/ct,1);zeros(Ns/ct,1)];
+        X_slot = upper \ (lower \ Y_slot);
+        Am_slot = X_slot(1:c*m/ct);
+        Cm_slot = X_slot(c*m/ct+1:2*c*m/ct);
+        An2i_slot_cycle = X_slot(2*c*m/ct+1:2*c*m/ct+n*Ns/ct);
+        B02i_slot_cycle = X_slot(2*c*m/ct+n*Ns/ct+1:end);
+        theta2 = -pi/8:0.001:2*pi-pi/8;
+        Bzr_slot = Bzr_slot+Brg_cycle(Am_slot,Cm_slot,theta2,c*m/ct,0,1,1,1,0,ct,k_factor);%%因为只算定子产生的，与永磁体无关，故直接让面电流为0，其他的随便传就行
+        Btr_slot = Btr_slot+Bog_cycle(Am_slot,Cm_slot,theta2,c*m/ct,0,1,1,1,0,ct,k_factor);
+        
+        An2i_PM_cycle = zeros(n*Ns/ct,1);
+        B02i_PM_cycle = zeros(Ns/ct,1);
+        Bzr_PM = zeros(1,theta_point);
+        Btr_PM = zeros(1,theta_point);
+        
+        %%%下面进行永磁体的解
+        for cj = 1:2*p / ct
+            % if cj == 1
+            %     result_fault()
+            %     %result_current = result_fault;
+            % else
+            %     result_current = result;
+            % end
+            % ic    = result_current(1,:);
+            % a     = result_current(2,:);
+            % qeta  = result_current(3,:);
+            % [~,v] = size(result_current);
+            if cj == xx
+                ic = zeros(1,v);
+                
+            else
+                
+                ic = result(1,:);
             end
-            %%%%%Xn1和Xn2的行数是1，列数是cm/ct
-            Y3 = (2/bsa) * (Xn1*gnmi - Xn2*fnmi);  
-            Y4 = (1/bsa) * (Xn1*gmi - Xn2*fmi);
-            Y3 = Y3';
-            Y4 = Y4';
-            %%%Y矩阵已全部求解完成
-            %列写Y矩阵
-            Y_PM = [zeros(c*m/ct,1);zeros(c*m/ct,1);Y3;Y4];
-            %求解X矩阵
-            X_PM = upper \ (lower \ Y_PM);
-            %%开始求解系数
-            Am_PM   = X_PM(1:c*m/ct); 
-            Cm_PM   = X_PM(c*m/ct+1:2*c*m/ct); 
-            An2i_PM = X_PM(2*c*m/ct+1:2*c*m/ct+n*Ns/ct);
-            B02i_PM = X_PM(2*c*m/ct+n*Ns/ct+1 : end);
-            
-            An2i_PM_cycle = An2i_PM_cycle + An2i_PM;
-            B02i_PM_cycle = B02i_PM_cycle + B02i_PM;
-            %%%现进行求解径向磁密和切向磁密(由永磁体的解);
-            Bzr1_PM = Brg_cycle(Am_PM,Cm_PM,theta2,c*m/ct,ic(ck),a(ck),(qeta(ck)+(cj-1)*(pi/p)),cj,deta,ct,k_factor);%r决定了在哪一个圆周的径向磁密，一般选气隙中心线位置处半径。
-            Bzr_PM = Bzr_PM + Bzr1_PM*ct ;
-            Btr1_PM = Bog_cycle(Am_PM,Cm_PM,theta2,c*m/ct,ic(ck),a(ck),(qeta(ck)+(cj-1)*(pi/p)),cj,deta,ct,k_factor);%r决定了在哪一个圆周的径向磁密，一般选气隙中心线位置处半径。
-            Btr_PM = Btr_PM + Btr1_PM*ct ;
-            fprintf("第%.4f列面电流已求解完成\n",ck);
-        end 
-        fprintf("-------------------------第%.4f块磁极已全部求解完成-------------------------\n",cj);
+            for ck = 1:v
+                %y3,y4求解
+                Xn1 = zeros(1,c*m/ct);
+                Xn2 = zeros(1,c*m/ct);
+                % 第 cj 个磁极的中心机械角。qeta(ck) 始终保留为
+                % 单个磁极局部坐标中的等效电流位置。
+                pole_center = (cj-1)*(pi/p);
+                beta = deta + pole_center;
+                
+                for cs = 1:step_period:max_idx
+                    k = cs*ct*k_factor;
+                    
+                    % Xn_cycle 内部的 (-1)^(cj-1) 只负责相邻 N/S 极
+                    % 的磁化方向交替；磁极空间位置由 beta 负责。
+                    Xn_base = Xn_cycle( ...
+                        Rs,cs,ic(ck),a(ck),cj,ct*k_factor,k_factor);
+                    
+                    local_shape = sin(k*qeta(ck));
+                    
+                    Xn1(1,cs) = Xn_base*local_shape*cos(k*beta);
+                    Xn2(1,cs) = Xn_base*local_shape*sin(k*beta);
+                end
+                %%%%%Xn1和Xn2的行数是1，列数是cm/ct
+                Y3 = (2/bsa) * (Xn1*gnmi - Xn2*fnmi);
+                Y4 = (1/bsa) * (Xn1*gmi - Xn2*fmi);
+                Y3 = Y3';
+                Y4 = Y4';
+                %%%Y矩阵已全部求解完成
+                %列写Y矩阵
+                Y_PM = [zeros(c*m/ct,1);zeros(c*m/ct,1);Y3;Y4];
+                %求解X矩阵
+                X_PM = upper \ (lower \ Y_PM);
+                %%开始求解系数
+                Am_PM   = X_PM(1:c*m/ct);
+                Cm_PM   = X_PM(c*m/ct+1:2*c*m/ct);
+                An2i_PM = X_PM(2*c*m/ct+1:2*c*m/ct+n*Ns/ct);
+                B02i_PM = X_PM(2*c*m/ct+n*Ns/ct+1 : end);
+                
+                An2i_PM_cycle = An2i_PM_cycle + An2i_PM;
+                B02i_PM_cycle = B02i_PM_cycle + B02i_PM;
+                %%%现进行求解径向磁密和切向磁密(由永磁体的解);
+                % 与上面的边界源项保持完全一致：
+                % qeta 传局部角度，beta 传磁极中心角+转子转角。
+                Bzr1_PM = Brg_cycle( ...
+                    Am_PM,Cm_PM,theta2,c*m/ct, ...
+                    ic(ck),a(ck),qeta(ck),cj,beta,ct,k_factor);
+                Bzr_PM = Bzr_PM + Bzr1_PM*ct ;
+                Btr1_PM = Bog_cycle( ...
+                    Am_PM,Cm_PM,theta2,c*m/ct, ...
+                    ic(ck),a(ck),qeta(ck),cj,beta,ct,k_factor);
+                Btr_PM = Btr_PM + Btr1_PM*ct ;
+                fprintf("第%.4f列面电流已求解完成\n",ck);
+            end
+            fprintf("-------------------------第%.4f块磁极已全部求解完成-------------------------\n",cj);
+        end
+        %%%%六相磁链计算
+        Bzr_step = Bzr_slot + Bzr_PM;
+        Btr_step = Btr_slot + Btr_PM;
+        Bzr_matrix(ci, :) = Bzr_step;
+        Btr_matrix(ci, :) = Btr_step;
+        
+        if period == 0.5
+            An2i_slot_total = [An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle];
+            B02i_slot_total = [B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle];
+            An2i_PM_total = [An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct];
+            B02i_PM_total = [B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct];
+        else
+            An2i_slot_total = repmat(An2i_slot_cycle, ct, 1);
+            B02i_slot_total = repmat(B02i_slot_cycle, ct, 1);
+            An2i_PM_total   = repmat(An2i_PM_cycle*ct, ct, 1);
+            B02i_PM_total   = repmat(B02i_PM_cycle*ct, ct, 1);
+        end
+        Bzr_matrix(ci, :) = Bzr_step;
+        Btr_matrix(ci, :) = Btr_step;
+        cilian_total = 0;
+        for cz = 1:8
+            cilian_slot = A_slots(cz);
+            cilian_sign = A_signs(cz);
+            cilian_A_slot = AitF(An2i_slot_total,B02i_slot_total,cilian_slot,n);
+            cilian_A_PM = AitF(An2i_PM_total,B02i_PM_total,cilian_slot,n);
+            cilian_total = cilian_total + cilian_sign * (cilian_A_slot+cilian_A_PM);
+        end
+        sumci(ci) = (cilian_total*c_EMF) / aa;
+        fprintf("当前磁链的值为:%.2f\n",sumci(ci));
     end
-     %%%%六相磁链计算
-    Bzr_step = Bzr_slot + Bzr_PM;
-    Btr_step = Btr_slot + Btr_PM;
-    Bzr_matrix(ci, :) = Bzr_step;
-    Btr_matrix(ci, :) = Btr_step;
     
-    if period == 0.5
-        An2i_slot_total = [An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle;An2i_slot_cycle;-An2i_slot_cycle]; 
-        B02i_slot_total = [B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle;B02i_slot_cycle;-B02i_slot_cycle];
-        An2i_PM_total = [An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct;An2i_PM_cycle*ct;-An2i_PM_cycle*ct];
-        B02i_PM_total = [B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct;B02i_PM_cycle*ct;-B02i_PM_cycle*ct];
-    else
-        An2i_slot_total = repmat(An2i_slot_cycle, ct, 1);
-        B02i_slot_total = repmat(B02i_slot_cycle, ct, 1);
-        An2i_PM_total   = repmat(An2i_PM_cycle*ct, ct, 1);
-        B02i_PM_total   = repmat(B02i_PM_cycle*ct, ct, 1);
-    end
-    Bzr_matrix(ci, :) = Bzr_step;
-    Btr_matrix(ci, :) = Btr_step;
-    cilian_total = 0;
-    for cz = 1:8
-        cilian_slot = A_slots(cz);
-        cilian_sign = A_signs(cz);
-        cilian_A_slot = AitF(An2i_slot_total,B02i_slot_total,cilian_slot,n);
-        cilian_A_PM = AitF(An2i_PM_total,B02i_PM_total,cilian_slot,n);
-        cilian_total = cilian_total + cilian_sign * (cilian_A_slot+cilian_A_PM);
-    end
-    sumci(ci) = (cilian_total*c_EMF) / aa;
-    fprintf("当前磁链的值为:%.2f\n",sumci(ci));
+    [time_probe, EMF_probe] = searchemf(Bzr_matrix, theta2, deta1, speed, p, lef, R_B, alphad,xx);
+    
+    
 end
-
 %%%找到想看的第多少的角度
 theta3 = -pi/8:0.001:2*pi-pi/8;
 target_angle_deg = 0;
 target_angle_rad = target_angle_deg * pi / 180;
 select_step = find(abs(deta1 - target_angle_rad) < 1e-5, 1);%%%因为存在pi，所以可能会存在误差，，故需要考虑这些误差
-Bzrn = Bzr_matrix(select_step, 1:theta_point); 
+Bzrn = Bzr_matrix(select_step, 1:theta_point);
 Btrn = Btr_matrix(select_step, 1:theta_point);
 Torque = c_torque*trapz(theta3,Bzrn.*Btrn);
 fprintf("平均转矩为%.4f\n",Torque);
 %%对空载磁链进行求导，以求解空载反电动势
-sumci_col = sumci(:); 
-Electrical_Angle_rad = deta1(:) * p; 
+sumci_col = sumci(:);
+Electrical_Angle_rad = deta1(:) * p;
 
-lo_points = length(sumci_col);                  
-d_theta   = Electrical_Angle_rad(2) - Electrical_Angle_rad(1); 
-omega_e   = 2 * pi * fN;                        
+lo_points = length(sumci_col);
+d_theta   = Electrical_Angle_rad(2) - Electrical_Angle_rad(1);
+omega_e   = 2 * pi * fN;
 
 
 EMF_A = zeros(lo_points, 1);
@@ -401,14 +430,14 @@ for idx = 2 : lo_points-1
     EMF_A(idx) =  omega_e * (sumci_col(idx+1) - sumci_col(idx-1)) / (2 * d_theta);
 end
 
-EMF_A(lo_points) = EMF_A(1); 
+EMF_A(lo_points) = EMF_A(1);
 
 elapsed_time = toc;
 %% 探测线圈反电动势：一次函数调用完成计算并保存CSV
-[time_probe, EMF_probe] = searchemf(Bzr_matrix, theta2, deta1, speed, p, lef, R_B, alphad);
+
 fprintf('程序运行总耗时：约 %.2f 分钟\n',  elapsed_time/60);
 
-fig_position = [2, 2, 8, 6]; 
+fig_position = [2, 2, 8, 6];
 
 % 第一幅图：径向磁密 Bzrn
 figure(1);
@@ -421,7 +450,7 @@ xlim([min(theta3*180/pi),max(theta3*180/pi)]);
 grid on;
 
 % 第二幅图：切向磁密 Btrn
-figure(2); 
+figure(2);
 set(gcf, 'Units', 'centimeters', 'Position', fig_position); % 设置窗口大小为 6x8 cm
 plot(theta3*180/pi, Btrn, 'color', [0.1176, 0.5647, 1.0000], 'linewidth', 2.5);
 title('切向空气隙磁密 Bt');
@@ -438,7 +467,7 @@ title('空载磁链');
 xlabel('电角度 (deg)');
 ylabel('磁链 (WB)');
 xlim([0,max(deta1*180*p/pi)]);
-grid on; 
+grid on;
 
 % 第四幅图：空载反电动势EMF;
 figure(4);
@@ -460,5 +489,3 @@ set(gca,'FontName','Times New Roman','FontSize',10);
 xlim([time_probe(1),time_probe(end)]);
 box on;
 grid on;
-
-

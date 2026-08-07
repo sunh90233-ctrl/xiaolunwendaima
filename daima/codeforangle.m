@@ -4,15 +4,7 @@ close all;
 
 %% =====================================================
 % Final clean publication figure
-% No local zoom-in plot
-%
-% Blue hollow triangle : SDM
-% Red hollow circle    : FEM
-% Black hollow square  : Preset angle
-%
-% Figure size:
-% Width  = 88 mm
-% Height = 52 mm
+% Adapted for new angle set: 4.50, 6.75, 9.00, 11.25
 % ======================================================
 
 %% 1. Parameters
@@ -23,15 +15,15 @@ alpha_pm = 0.95;
 delta_deg = (1-alpha_pm)*180/(2*p);     % 1.125 deg
 
 %% 2. Preset actual demagnetization angles
-alpha_actual_deg = [4.50, 9.00, 13.50, 21.375];
+alpha_actual_deg = [4.50, 6.75, 9.00, 11.25];
 
-%% 3. Characteristic values T
-T_sdm = [1.68308542, 1.43162582, 1.28298456, 1.15398113];
-
-T_fem = [1.66219787, 1.41902475, 1.26696653, 1.12737470];
+%% 3. Characteristic values T (from your table)
+T_sdm = [1.68308542, 1.47455237, 1.43162582, 1.34807749];
+T_fem = [1.66219787, 1.52521425, 1.41902475, 1.33076068];
 
 %% 4. Generate inversion curve alpha_d0(T)
-alpha0_curve_deg = linspace(-1.2,21.375,5000);
+% Adjusted max angle to 15 degrees to better fit the new data range
+alpha0_curve_deg = linspace(-1.2, 15, 5000);
 alpha_equivalent_deg = alpha0_curve_deg + delta_deg;
 
 T_curve = zeros(size(alpha0_curve_deg));
@@ -54,7 +46,7 @@ alpha_curve_plot = alpha_curve_plot(sortIndex);
 [T_unique,uniqueIndex] = unique(T_curve_plot,'stable');
 alpha_unique = alpha_curve_plot(uniqueIndex);
 
-%% 5. Invert SDM and FEM angles
+%% 5. Invert SDM and FEM angles (Calculate estimated angles through T values)
 alpha_sdm_est_deg = interp1( ...
     T_unique,alpha_unique,T_sdm,'pchip');
 
@@ -62,7 +54,6 @@ alpha_fem_est_deg = interp1( ...
     T_unique,alpha_unique,T_fem,'pchip');
 
 %% 6. Calculate theoretical T coordinates of preset angles
-% The black square markers lie exactly on the theoretical curve.
 T_preset = zeros(size(alpha_actual_deg));
 
 for k = 1:numel(alpha_actual_deg)
@@ -110,8 +101,8 @@ for k = 1:numel(alpha_actual_deg)
 end
 
 %% 8. Figure settings
-figWidth_cm  = 8.8;    % 88 mm
-figHeight_cm = 5.2;    % 52 mm
+figWidth_cm  = 8.8;
+figHeight_cm = 5.2;
 
 fontSizeTick   = 8.3;
 fontSizeLabel  = 9.8;
@@ -182,15 +173,16 @@ hFEM = plot(ax, ...
     'LineWidth',1.3, ...
     'DisplayName','FEM');
 
-%% 13. Angle labels
+%% 13. Angle labels (UPDATED to match the new 4 angles)
 angleLabels = { ...
     '4.50^\circ', ...
+    '6.75^\circ', ...
     '9.00^\circ', ...
-    '13.50^\circ', ...
-    '21.375^\circ'};
+    '11.25^\circ'};
 
-labelX = max([T_preset(:),T_sdm(:),T_fem(:)],[],2) + 0.032;
-labelY = max([alpha_actual_deg(:),alpha_sdm_est_deg(:),alpha_fem_est_deg(:)],[],2) + 0.14;
+% Adjusted offset for labels to fit the new zoomed scale
+labelX = max([T_preset(:),T_sdm(:),T_fem(:)],[],2) + 0.015;
+labelY = max([alpha_actual_deg(:),alpha_sdm_est_deg(:),alpha_fem_est_deg(:)],[],2) + 0.25;
 
 for k = 1:numel(angleLabels)
     text(ax, ...
@@ -206,12 +198,12 @@ for k = 1:numel(angleLabels)
         'Clipping','on');
 end
 
-%% 14. Axes formatting
-xlim(ax,[1.0,2.5]);
-ylim(ax,[-5,25]);
+%% 14. Axes formatting (UPDATED to fit 1.33~1.68 and 4.5~11.25)
+xlim(ax,[1.2, 1.8]);
+ylim(ax,[0, 14]);
 
-xticks(ax,[1.0,1.5,2.0,2.5]);
-yticks(ax,[-5,0,5,10,15,20,25]);
+xticks(ax,[1.2, 1.4, 1.6, 1.8]);
+yticks(ax,[0, 4, 8, 12]);
 
 xlabel(ax,'T', ...
     'FontName','Times New Roman', ...
@@ -237,9 +229,9 @@ set(ax, ...
 
 %% 15. Legend
 legendHandle = legend(ax, ...
-    [hCurve,hPreset,hSDM,hFEM], ...
-    {'\alpha_{d0}(T) curve', ...
-    'Preset angle', ...
+    [hPreset,hSDM,hFEM], ...
+    { 
+    'Actual angle', ...
     'SDM', ...
     'FEM'}, ...
     'Location','northeast', ...
@@ -254,22 +246,29 @@ catch
 end
 
 %% 16. Export
-outputSvg = 'alpha_d0_T_curve_final_no_inset.svg';
-outputPng = 'alpha_d0_T_curve_final_no_inset.png';
+scriptFolder = fileparts(mfilename('fullpath'));
+if isempty(scriptFolder)
+    scriptFolder = pwd;
+end
 
-print(fig,outputSvg,'-dsvg','-painters');
-print(fig,outputPng,'-dpng','-r600');
+exportFolderPath = fullfile(scriptFolder, '..', 'figure_angle_compare');
 
-fprintf('\nExported files:\n%s\n%s\n',outputSvg,outputPng);
+if ~exist(exportFolderPath, 'dir')
+    mkdir(exportFolderPath);
+end
+
+outputSvg = fullfile(exportFolderPath, 'alpha_d0_T_curve_updated.svg');
+
+print(fig, outputSvg, '-dsvg', '-painters');
+
+fprintf('\nExported SVG file to:\n%s\n', outputSvg);
 
 %% =====================================================
 % Local function: calculate T(alpha_d)
 % ======================================================
 function T = calc_T_from_alpha_deg(alpha_d_deg,p)
-
 S41 = calc_S(p,1,alpha_d_deg);
 S43 = calc_S(p,3,alpha_d_deg);
-
 T = 7*S41/(15*S43);
 end
 
@@ -277,9 +276,7 @@ end
 % Local function: S(p,n,alpha_d)
 % ======================================================
 function S = calc_S(p,n,alpha_d_deg)
-
 alpha_d = deg2rad(alpha_d_deg);
-
 S = p*( ...
     cos(p*alpha_d)* ...
     cos(n*alpha_d-n*pi/(2*p)) ...

@@ -11,7 +11,7 @@ close all;
 % 反电动势CSV文件
 csvFile = fullfile( ...
     'probe_output', ...
-    'probe_emf_alphad_1800.csv');
+    'probe_emf_alphad_675.csv');
 
 % 电气基频，Hz
 fe = 40;

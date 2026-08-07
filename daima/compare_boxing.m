@@ -1,11 +1,7 @@
 clc,clear,close all;
 
-alphad =18.00;
 
-exportSvgFlag = true;
-
-exportFolder = 'figure_compare_FFT';
-
+alphad = 6.75;
 
 if abs(alphad - 21.375) < 1e-5
     string1 = sprintf('%d',2250);
@@ -37,8 +33,8 @@ volate_fem = fem_data(:,2);
 sdm_data = readmatrix(csvfile2);
 time_sdm = sdm_data(:,1);
 
-volate_sdm = sdm_data(:,3);
 
+volate_sdm = sdm_data(:,3);
 
 
 femVoltageScale = detect_fem_voltage_scale(csvfile1);
@@ -47,6 +43,7 @@ volate_fem = volate_fem*femVoltageScale;
 
 time_sdm = time_sdm*1000;
 
+%% 2. 清除无效数据，并将两组时间都从 0 ms 开始
 valid_fem = isfinite(time_fem) & isfinite(volate_fem);
 time_fem = time_fem(valid_fem);
 volate_fem = volate_fem(valid_fem);
@@ -69,14 +66,16 @@ volate_sdm = volate_sdm(sortIndex);
 [time_sdm,uniqueIndex] = unique(time_sdm,'stable');
 volate_sdm = volate_sdm(uniqueIndex);
 
-
+%% 3. 确定一个机械周期
+% 当前两组数据均为 600 r/min，对应一个机械周期 100 ms。
+% 这里同时利用数据长度进行检查，防止文件末端稍有误差。
 Tm_ms = min(time_fem(end),time_sdm(end));
 
 if Tm_ms <= 0
     error('无法从 CSV 数据中获得有效的机械周期。');
 end
 
-
+% 只保留一个周期，末端的重复周期点不参与周期插值。
 toleranceTime = max(1e-10,1e-9*Tm_ms);
 keep_fem = time_fem >= 0 & time_fem < Tm_ms-toleranceTime;
 keep_sdm = time_sdm >= 0 & time_sdm < Tm_ms-toleranceTime;
@@ -148,70 +147,20 @@ shiftTime_ms = shiftSamples*Tm_ms/Nalign;
 correlationMatrix = corrcoef(fem_uniform,sdm_aligned);
 alignedCorrelation = correlationMatrix(1,2);
 
-%% 6. 对 FEM 和 SDM 波形进行 FFT
-% 一个机械周期为 100 ms，因此频率分辨率为 10 Hz。
-% 对于 p = 4 的电机，电气基频为 40 Hz，
-% 1/4、1/2、3/4、...、2 次谐波对应 10、20、30、...、80 Hz。
-p = 4;
-Nfft = Nalign;
-dt_s = (time_common(2)-time_common(1))*1e-3;
-fs = 1/dt_s;
-df = fs/Nfft;
+%% 6. 绘图：尺寸与原先的小图代码一致，不执行 SVG 导出
+figureWidth_cm  = 4.40;
+figureHeight_cm = 3.55;
 
-% 去掉直流分量。这里取完整机械周期，不加窗，避免窗函数改变幅值。
-fem_fft_input = fem_uniform-mean(fem_uniform);
-sdm_fft_input = sdm_aligned-mean(sdm_aligned);
-
-Y_fem = fft(fem_fft_input,Nfft);
-Y_sdm = fft(sdm_fft_input,Nfft);
-
-% 双边幅值谱
-P2_fem = abs(Y_fem/Nfft);
-P2_sdm = abs(Y_sdm/Nfft);
-
-% 单边幅值谱
-P1_fem = P2_fem(1:Nfft/2+1);
-P1_sdm = P2_sdm(1:Nfft/2+1);
-
-P1_fem(2:end-1) = 2*P1_fem(2:end-1);
-P1_sdm(2:end-1) = 2*P1_sdm(2:end-1);
-
-freq = (0:Nfft/2).'*df;
-
-% 需要提取的谐波阶次
-harmonicOrder = [1/4,1/2,3/4,1,5/4,3/2,7/4,2];
-harmonicLabel = {'1/4','1/2','3/4','1','5/4','3/2','7/4','2'};
-
-% 根据机械周期计算电气基频
-fm = 1/(Tm_ms*1e-3);
-f1 = p*fm;
-targetFrequency = harmonicOrder*f1;
-
-amp_sdm = zeros(size(harmonicOrder));
-amp_fem = zeros(size(harmonicOrder));
-actualFrequency = zeros(size(harmonicOrder));
-
-for k = 1:numel(harmonicOrder)
-    [~,idx] = min(abs(freq-targetFrequency(k)));
-    amp_sdm(k) = P1_sdm(idx);
-    amp_fem(k) = P1_fem(idx);
-    actualFrequency(k) = freq(idx);
-end
-
-%% 7. 绘制 FEM-SDM 分组柱状图
-% 一幅图替代原先左右两幅 FFT 图，因此宽度采用 IEEE 单栏宽度。
-figureWidth_cm  = 8.80;
-figureHeight_cm = 4.10;
-
-fontSizeTick   = 7.5;
-fontSizeLabel  = 8.2;
-fontSizeLegend = 7.5;
-fontSizeValue  = 7.3;
+fontSizeTick   = 6.4;
+fontSizeLabel  = 7.2;
+fontSizeLegend = 5.4;
 
 blueColor   = [0.0000,0.4470,0.7410];
 orangeColor = [0.8500,0.3250,0.0980];
 
-figFFT = figure(...
+fixedYLimit = 1;
+
+figSingle = figure(...
     'Color','w',...
     'Renderer','painters',...
     'Units','centimeters',...
@@ -222,126 +171,113 @@ figFFT = figure(...
     'PaperSize',[figureWidth_cm,figureHeight_cm],...
     'InvertHardcopy','off');
 
-axFFT = axes(figFFT,...
+ax = axes(figSingle,...
     'Units','normalized',...
-    'Position',[0.145,0.245,0.825,0.635]);
+    'Position',[0.225,0.225,0.695,0.745]);
 
-hold(axFFT,'on');
-box(axFFT,'on');
-grid(axFFT,'on');
+hold(ax,'on');
+box(ax,'on');
+grid(ax,'on');
 
-% 每一行对应一个谐波阶次；两列分别为 SDM 和 FEM。
-barData = [amp_sdm(:),amp_fem(:)];
-barHandle = bar(axFFT,barData,'grouped','BarWidth',0.82);
+% 子域法：蓝色实线
+plot(ax,...
+    time_common,...
+    sdm_aligned,...
+    'Color',blueColor,...
+    'LineStyle','-',...
+    'LineWidth',1.05,...
+    'DisplayName','Subdomain');
 
-barHandle(1).FaceColor = blueColor;
-barHandle(1).EdgeColor = 'k';
-barHandle(1).LineWidth = 0.65;
-barHandle(1).DisplayName = 'SDM';
+% 有限元：橙色虚线
+plot(ax,...
+    time_common,...
+    fem_uniform,...
+    'Color',orangeColor,...
+    'LineStyle','--',...
+    'LineWidth',1.05,...
+    'DisplayName','FEM');
 
-barHandle(2).FaceColor = orangeColor;
-barHandle(2).EdgeColor = 'k';
-barHandle(2).LineWidth = 0.65;
-barHandle(2).DisplayName = 'FEM';
+xlim(ax,[0,Tm_ms]);
+xticks(ax,[0,25,50,75,100]);
 
-xlim(axFFT,[0.45,numel(harmonicOrder)+0.55]);
-xticks(axFFT,1:numel(harmonicOrder));
-xticklabels(axFFT,harmonicLabel);
+ylim(ax,[-fixedYLimit,fixedYLimit]);
+yticks(ax,[-1,-0.5,0,0.5,1]);
 
-% 根据当前角度的数据自动设置统一、留有标注空间的纵坐标范围。
-maxAmplitude = max(barData,[],'all');
-if maxAmplitude <= 0
-    maxAmplitude = 1;
-end
-yUpper = 1.06*maxAmplitude;
-ylim(axFFT,[0,yUpper]);
-
-xlabel(axFFT,'Harmonic order',...
+xlabel(ax,'Time (ms)',...
     'FontName','Times New Roman',...
     'FontSize',fontSizeLabel,...
     'Interpreter','none');
 
-ylabel(axFFT,'Amplitude (V)',...
+ylabel(ax,'Back EMF (V)',...
     'FontName','Times New Roman',...
     'FontSize',fontSizeLabel,...
     'Interpreter','none');
 
-set(axFFT,...
+set(ax,...
     'FontName','Times New Roman',...
     'FontSize',fontSizeTick,...
     'FontAngle','normal',...
     'TickLabelInterpreter','none',...
-    'LineWidth',0.70,...
+    'LineWidth',0.55,...
     'TickDir','in',...
-    'TickLength',[0.015,0.015],...
+    'TickLength',[0.020,0.020],...
     'Layer','top',...
     'GridAlpha',0.20,...
     'MinorGridAlpha',0.08);
 
-% 与原图一致，以 V 为单位并显示 ×10^{-3}。
-axFFT.YAxis.Exponent = -3;
-
-legendHandle = legend(axFFT,...
-    'Location','northeast',...
-    'Orientation','vertical',...
+legendHandle = legend(ax,...
+    'Location','south',...
     'FontName','Times New Roman',...
     'FontSize',fontSizeLegend,...
     'Interpreter','none',...
     'Box','on');
 
 try
-    legendHandle.ItemTokenSize = [14,7];
+    legendHandle.ItemTokenSize = [13,6];
 catch
     % 较旧 MATLAB 版本可能不支持 ItemTokenSize。
 end
+%% 7. 导出 SVG 图片
 
-angleText = num2str(alphad,'%g');
+% compare.m 所在的文件夹
+scriptFolder = fileparts(mfilename('fullpath'));
 
-
-%% 8. 导出 SVG
-if exportSvgFlag
-    scriptFolder = fileparts(mfilename('fullpath'));
-    
-    if isempty(scriptFolder)
-        scriptFolder = pwd;
-    end
-    
-    exportFolderPath = fullfile(scriptFolder,exportFolder);
-    
-    if ~exist(exportFolderPath,'dir')
-        mkdir(exportFolderPath);
-    end
-    
-    outputSvg = fullfile(exportFolderPath,...
-        ['compare_fft_femandsdm_alphad_',string2,'.svg']);
-    
-    print(figFFT,outputSvg,'-dsvg','-painters');
+if isempty(scriptFolder)
+    scriptFolder = pwd;
 end
 
-%% 9. 在命令行显示 FFT 结果
+% SVG 图片保存文件夹
+exportFolder = fullfile(...
+    scriptFolder,...
+    '../figure_compare_femandsdm');
+
+% 文件夹不存在时自动创建
+if ~exist(exportFolder,'dir')
+    mkdir(exportFolder);
+end
+
+% 设置导出的 SVG 文件名
+outputSvg = fullfile(...
+    exportFolder,...
+    ['compare_femandsdm_alphad_',string2,'.svg']);
+
+% 导出为矢量 SVG
+print(...
+    figSingle,...
+    outputSvg,...
+    '-dsvg',...
+    '-painters');
+
+fprintf('Exported SVG file           = %s\n',outputSvg);
+%% 8. 在命令行显示本次自动对齐结果
 fprintf('\n====================================================\n');
-fprintf('Demagnetization angle = %.3f deg\n',alphad);
-fprintf('Frequency resolution  = %.6f Hz\n',df);
-fprintf('Electrical frequency  = %.6f Hz\n',f1);
-fprintf('SDM polarity factor   = %+d\n',sdmSignFactor);
-fprintf('SDM time shift         = %.6f ms\n',shiftTime_ms);
-fprintf('Alignment correlation = %.8f\n',alignedCorrelation);
-
-fprintf('\nHarmonic     Frequency      SDM amplitude      FEM amplitude\n');
-fprintf('------------------------------------------------------------\n');
-for k = 1:numel(harmonicOrder)
-    fprintf('%-8s     %7.2f Hz      %11.6f V      %11.6f V\n',...
-        harmonicLabel{k},actualFrequency(k),amp_sdm(k),amp_fem(k));
-end
-
-fprintf('\nSDM A(1/4)/A(3/4) = %.8f\n',amp_sdm(1)/amp_sdm(3));
-fprintf('FEM A(1/4)/A(3/4) = %.8f\n',amp_fem(1)/amp_fem(3));
-
-if exportSvgFlag
-    fprintf('Exported SVG file     = %s\n',outputSvg);
-else
-    fprintf('The FFT figure is displayed only and is not exported.\n');
-end
+fprintf('Demagnetization angle       = %.3f deg\n',alphad);
+fprintf('SDM polarity factor         = %+d\n',sdmSignFactor);
+fprintf('SDM circular time shift     = %.6f ms\n',shiftTime_ms);
+fprintf('Correlation after alignment = %.8f\n',alignedCorrelation);
+fprintf('FEM peak magnitude          = %.6f V\n',max(abs(fem_uniform)));
+fprintf('SDM peak magnitude          = %.6f V\n',max(abs(sdm_aligned)));
+fprintf('The figure is displayed only and is not exported.\n');
 
 %% =========================================================
 % Local function 1: detect the FEM voltage unit from CSV header
